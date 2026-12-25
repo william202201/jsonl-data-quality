@@ -1,6 +1,12 @@
+**中文** | [English](README_EN.md)
+
 # JSONL 数据质检脚本
 
 读取 JSONL 数据集，按可配置规则检查字段缺失、类型错误、重复记录和长度异常，并针对大模型训练数据检查同题多答、复读问题和 AI 套话，输出带文件名与行号的 CSV 问题清单，以及 JSON、Markdown 和离线 HTML 汇总。
+
+[![CI](https://github.com/william202201/jsonl-data-quality/actions/workflows/ci.yml/badge.svg)](https://github.com/william202201/jsonl-data-quality/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 个人项目，创建于 2026-10。内置示例为模拟数据，另用公开中文指令数据集做了真实规模测试。
 
@@ -12,7 +18,9 @@
 
 | 记录数 | 问题行 | 同题多答 | 复读问题 | 空回答 | 耗时（5 次中位数） |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 51,179 | 182（0.36%） | 12 | 141 | 28 | 5.2 秒 |
+| 51,179 | 182（0.36%）* | 12 | 141 | 28 | 5.2 秒 |
+
+*\*另含 1 条 `too_short`（指令过短），合计 `12 + 141 + 28 + 1 = 182` 条问题行。*
 
 复现命令、问题清单和规则调整过程见 [docs/benchmark-alpaca-zh.md](docs/benchmark-alpaca-zh.md)。
 
@@ -72,18 +80,18 @@ python -m unittest discover -s tests -v
 
 ## 规则示例
 
-默认规则位于 [`jsonl_quality/default_rules.json`](jsonl_quality/default_rules.json)。可以复制后修改：
+默认规则位于 [`jsonl_quality/default_rules.json`](jsonl_quality/default_rules.json)。可以复制后按需修改（例如改用 `prompt`/`response` 或嵌套路径 `meta.source`）：
 
 ```json
 {
   "fields": {
-    "id": {"type": "string", "required": true},
-    "prompt": {"type": "string", "required": true, "min_length": 5, "max_length": 2000},
-    "response": {"type": "string", "required": true, "min_length": 5, "max_length": 4000},
-    "meta.source": {"type": "string", "required": false}
+    "id": {"type": "string", "required": true, "min_length": 1, "max_length": 80},
+    "input": {"type": "string", "required": true, "min_length": 5, "max_length": 2000},
+    "output": {"type": "string", "required": true, "min_length": 5, "max_length": 4000},
+    "label": {"type": "string", "required": false, "enum": ["问答", "摘要", "分类"]}
   },
   "duplicate_key_fields": ["id"],
-  "content_fields": ["prompt", "response"],
+  "content_fields": ["input", "output"],
   "normalize_content": true
 }
 ```
@@ -99,7 +107,7 @@ python -m unittest discover -s tests -v
 
 ### 大模型数据检查（可选）
 
-在规则里加入 `content_checks` 开启，示例见 [`examples/rules_alpaca_zh.json`](examples/rules_alpaca_zh.json)：
+在规则里加入 `content_checks` 开启，真实配置见 [`examples/rules_alpaca_zh.json`](examples/rules_alpaca_zh.json)（该配置出于减少正常英文误报考虑未开启 `min_cjk_ratio`，下方展示全部可用选项）：
 
 ```json
 "content_checks": {
